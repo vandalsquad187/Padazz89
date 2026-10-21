@@ -42,6 +42,13 @@ for s in start_server.sh gp_manager.sh repair_assets.sh; do
 done
 [ -f "$DIR/grace" ] || cp -f "$MOD/config/grace" "$DIR/grace"
 
+# v5.4 Effizienz: App-Bucket 'restricted' (weckt nie per Job/Alarm ausser durch App-Nutzung).
+# Persistiert im System, aber bei jedem Boot erneut setzen ist billig und heilt Resets.
+# User-Whitelist-Eintrag (Batterie-Ausnahme) wuerde die App als EXEMPTED (5) pinnen
+# und 'restricted' ignorieren - deshalb zuerst entfernen.
+dumpsys deviceidle whitelist -com.qx.gamingroom >/dev/null 2>&1
+am set-standby-bucket com.qx.gamingroom restricted >/dev/null 2>&1
+
 # Fehlende Server-Assets (App-Updates koennen sie killen) aus der APK wiederherstellen
 "$DIR/repair_assets.sh" >> "$DIR/manager.log" 2>&1
 
@@ -68,6 +75,7 @@ done
 sleep 1
 # saubere Startbasis: alte Koenig-Marke entfernen (PID-Wiederverwendung verhindert Fehlschuss)
 rm -f "$DIR/gov.pid" "$DIR/gov.pid.tmp."* 2>/dev/null
+rm -rf "$DIR/governor.lock"   # stale lock vom vorherigen Boot entfernen
 mkdir "$DIR/governor.lock" 2>/dev/null || exit 0
 setsid /system/bin/sh "$DIR/gp_manager.sh" >/dev/null 2>&1 </dev/null &
 sleep 1

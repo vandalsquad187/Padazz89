@@ -1,6 +1,6 @@
 id=padazz89
 name=padazz89
-version=2
-versionCode=2
+version=5.4.4
+versionCode=3
 author=BadaZz89
-description="JailBreak" > Shanwan Gamepad Aktivierung ohne Wifi || qx-Server läuft nur > Controller verbunden (0% Last > Idle, Stopp 3 Min nach Trennen). deaktivieren: su -c 'echo off > /data/local/tmp/gpfix/policy'
+description="JailBreak" > Shanwan Gamepad Aktivierung ohne Wifi || qx-Server läuft nur > Controller verbunden (0% Last > Idle, Stopp 3 Min nach Trennen) || Autostop der App im Hintergrund || Nice-19/CPU 2-5 Enforcement. deaktivieren: su -c 'echo off > /data/local/tmp/gpfix/policy'

@@ -8,6 +8,39 @@ Manuell aus: `su -c "echo off > /data/local/tmp/gpfix/policy"`
 ---
 
 Root-Module (Magisk / KernelSU) fuer den automatisierten Betrieb des Gamepad-Plus-Servers
+
+## Was neu ist in v5.4.4 (vs. v5.3)
+
+**Gouverneur (`gpfix/gp_manager.sh`)**
+- **App-Autostop**: App im Hintergrund (`appstop`-Ticks je 5s; off = aus). Entladed RAM, Aufwachschlafzuege des Ad-SDKs laufen leer
+- **Nice-19 Enforcement** pro Tick: drueckt die -10-Selbstboostung der Vendor-.so runter (Scheduler kann das Konto setzen, solange der Server ueber den Governor-Spawn laeuft)
+- **cpuset-Einbindung**: Server wird pro Tick in `/dev/cpuset/restricted` (CPU 2-5 = Silberkerne) gezogen, wo die Zugriffsberechtigung reicht (best-effort; App-eigene Spawns wehrten sich)
+- **pgrep-Fastpath**: Servererkennung seit 10.10.2026 um Faktor ~30 schneller (kein proc-Scan mehr trotz hunderten Prozesse)
+- Exhaustiv geprüft: keine false-positives der alten proc-Suche mehr (was "Server-RespawnChurn" hiess, war probe-Selbstmatch)
+
+**Spawn (`gpfix/start_server.sh`)**
+- renice auf 19 + cpuset-Einbindung *beim* Spawn (inherited nice, bevor libqxserver die eigene Booinisierung tut)
+
+**Boot (`service.sh`)**
+- Batterie-Whitelist-Eintrag der App wird bei jedem Boot **entfernt** (Reinstall setzt ihn zuruck) + `standby bucket = restricted` — dadurch sind Hintergrund-Aufwachschlafzuege durch die App minimal
+- appstop-Konfig wird bei Update/Boot nur deployt, wenn Datei fehlt (eure Hot-Reload-Werte bleiben)
+
+**Hot-Reload-Konfig**
+```
+/data/local/tmp/gpfix/appstop  <n> | off   (App-Autostop Ticks*5s, default 3)
+/data/local/tmp/gpfix/grace    <n>         (Stopp nach Trennung, 36 = 3 Min)
+/data/local/tmp/gpfix/policy   off         (Gouverneur pause)
+```
+
+## Begleit-App (companion APK)
+
+Das Release enthaelt die bereinigte Shanwan-"Gamepad Plus"-App (`gpad_clean_v2.apk`):
+42.7 → 33.4 MB, DEX −38 %, 10 Ad-`.so`-Libs entfernt, 75 Pangle/bytedance/ss-Komponenten
+und 4 Permissions entfernt, pairip-Lizenzcheck neutralisiert sowie `android:persistent`
+(Boot-Autostart) und `largeHeap` aus dem Manifest. Signiert mit dem gpad-Keystore,
+installierbar wie jede normale App (`adb install -r gpad_clean_v2.apk`).
+App-Autostop und Batterie-Optimierung uebernimmt das Modul oben.
+
 von ShanWan (`com.qx.gamingroom`) auf Android.
 
 **Funktionen**
@@ -38,15 +71,18 @@ von ShanWan (`com.qx.gamingroom`) auf Android.
 
 Dateien liegen unter `/data/local/tmp/gpfix/`:
 
-| Datei      | Wirkung                                                                 |
-|------------|-------------------------------------------------------------------------|
-| `policy`   | Inhalt `off` = Governor pausiert (nur manueller Betrieb). Loeschen reaktiviert. |
-| `grace`    | Gnadenzeit in 5-Sekunden-Zyklen. Default `36` (= 3 Min). Beispiel `60` = 5 Min. |
+| Datei     | Wirkung                                                                 |
+|-----------|-------------------------------------------------------------------------|
+| `policy`  | Inhalt `off` = Governor pausiert (nur manueller Betrieb). Loeschen reaktiviert. |
+| `grace`   | Gnadenzeit in 5-Sekunden-Zyklen. Default `36` (= 3 Min). Beispiel `60` = 5 Min. |
+| `appstop` | App-Autostop in 5-Sekunden-Zyklen nach "App im Hintergrund". `3` = Default, `off` = aus. |
 
 ```sh
 su -c 'echo off > /data/local/tmp/gpfix/policy'   # Temporär ausschalten
 su -c 'rm /data/local/tmp/gpfix/policy'           # Wieder aktivieren
 su -c 'echo 60 > /data/local/tmp/gpfix/grace'     # Gnade auf 5 Minuten
+su -c 'echo 6 > /data/local/tmp/gpfix/appstop'    # App-Autostop nach 30 s im Hintergrund
+su -c 'echo off > /data/local/tmp/gpfix/appstop'  # App-Autostop aus
 ```
 
 ## Fortschritt / Troubleshooting
@@ -61,11 +97,11 @@ su -c 'tail -5 /data/local/tmp/gpfix/manager.log' # Log prüfen
 
 ```
 module.prop  id deklaration (padazz89)
-service.sh   Boot-Setup: ADB-Kanal, Watchdog, Asset-Repair, Governor-Start
-gpfix/       start_server.sh (Server-Launcher / app_process64)
-             gp_manager.sh  (Governor v4: On-Demand-Start/Stop)
+service.sh   Boot-Setup: ADB-Kanal, Watchdog, Whitelist/Bucket-Reset, Asset-Repair, Governor-Start
+gpfix/       start_server.sh (Server-Launcher: renice 19 + cpuset restricted)
+             gp_manager.sh  (Governor v5.4: On-Demand-Start/Stop + App-Autostop + Enforcement)
              repair_assets.sh (stellt Server-Assets aus APK wieder her)
-config/      grace          (Default-Konfiguration)
+config/      grace, appstop (Default-Konfiguration)
 ```
 
 Nicht fuer kommerzielle Nutzung. Viel Spass damit. :)
