@@ -35,9 +35,11 @@ Root-Module (Magisk / KernelSU) fuer den automatisierten Betrieb des Gamepad-Plu
 ## Begleit-App (companion APK)
 
 Das Release enthaelt die bereinigte Shanwan-"Gamepad Plus"-App (`gpad_clean_v2.apk`):
-42.7 → 33.4 MB, DEX −38 %, 10 Ad-`.so`-Libs entfernt, 75 Pangle/bytedance/ss-Komponenten
-und 4 Permissions entfernt, pairip-Lizenzcheck neutralisiert sowie `android:persistent`
-(Boot-Autostart) und `largeHeap` aus dem Manifest. Signiert mit dem gpad-Keystore,
+42.7 → 35.1 MB (−17.8 %), DEX −37 % (Ad-Klassen + pairip-Lizenzlogik heraus),
+104 → 28 Manifest-Komponenten (Activities/Services/Provider/Receiver der Pangle-/
+bytedance-Ad-SDKs entfernt), 3 Permissions weg (CHECK_LICENSE, ASU-DID, AD_ID),
+`android:persistent` (Boot-Autostart) und `largeHeap` aus dem Manifest, single-APK
+inkl. arm64-Split-Merge mit den 5 Kern-Libs. Signiert mit dem gpad-Keystore,
 installierbar wie jede normale App (`adb install -r gpad_clean_v2.apk`).
 App-Autostop und Batterie-Optimierung uebernimmt das Modul oben.
 
