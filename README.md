@@ -9,6 +9,33 @@ Manuell aus: `su -c "echo off > /data/local/tmp/gpfix/policy"`
 
 Root-Module (Magisk / KernelSU) fuer den automatisierten Betrieb des Gamepad-Plus-Servers
 
+## Was neu ist in v5.5.0 (vs. v5.4.4)
+
+**Warum: nach Factory-Reset fiel die Aktivierung nach ~20s raus.**
+
+**Boot (`service.sh`)**
+- **Watchdog-Gesundheit = Prozess + Port, nicht Property**: Nach Factory-Reset haengt
+  `init.svc.adbd` auf `stopped` waehrend adbd laeuft. Der alte Check startete adbd dann
+  alle 20s neu (`ctl.start`-Flood) und warf den App-ADB-Client ab. Jetzt: gesund =
+  `pidof adbd` UND Port 5555; Props (`ro.debuggable`, `ro.adb.secure`, ...) nur bei
+  Abweichung pro Zyklus heilen.
+- Einmaliger Boot-Desync-Heal (Property != Prozess) + Boot-Verifikationszeile ins Log.
+- Default-Konfig wird bei Modul-Version-Wechsel migriert (`.modver`), Hot-Reload-Dateien bleiben.
+
+**Gouverneur (`gpfix/gp_manager.sh`)**
+- **Koenigswahl via atomarem Lock-Verzeichnis** (`mkdir governor.lock`): beendet den
+  PID-Race, der 2 gleichzeitige Gouverneure erlaubte (unabhaengige idle-Zaehler killten
+  den Server gegenseitig).
+- **App-Autostop Default AUS** (`appstop=off`): selbst bei N nie force-stoppen, solange
+  der qx-Server laeuft — waehrend einer Spielsitzung ist die App IMMER Hintergrund.
+- **Crash-Detektion**: ungewollter Server-Weggang wird protokolliert.
+
+**Spawn (`gpfix/start_server.sh`)**
+- **SIGBUS-Fix**: `libqxserver.so` wird nur deployed wenn kein Server laeuft und danach
+  `chattr +i` — Replace-while-mmap der App warf `SIGBUS`/`BUS_ADRERR` im qx-Server.
+
+**Geprüft:** 40 Min. Dauerlauf mit Controller, 0 `ctl.start adbd` seit Boot, kein Force-Stop, kein SIGBUS, ein Gouverneur.
+
 ## Was neu ist in v5.4.4 (vs. v5.3)
 
 **Gouverneur (`gpfix/gp_manager.sh`)**
@@ -27,7 +54,7 @@ Root-Module (Magisk / KernelSU) fuer den automatisierten Betrieb des Gamepad-Plu
 
 **Hot-Reload-Konfig**
 ```
-/data/local/tmp/gpfix/appstop  <n> | off   (App-Autostop Ticks*5s, default 3)
+/data/local/tmp/gpfix/appstop  <n> | off   (App-Autostop Ticks*5s, default off)
 /data/local/tmp/gpfix/grace    <n>         (Stopp nach Trennung, 36 = 3 Min)
 /data/local/tmp/gpfix/policy   off         (Gouverneur pause)
 ```
@@ -77,7 +104,7 @@ Dateien liegen unter `/data/local/tmp/gpfix/`:
 |-----------|-------------------------------------------------------------------------|
 | `policy`  | Inhalt `off` = Governor pausiert (nur manueller Betrieb). Loeschen reaktiviert. |
 | `grace`   | Gnadenzeit in 5-Sekunden-Zyklen. Default `36` (= 3 Min). Beispiel `60` = 5 Min. |
-| `appstop` | App-Autostop in 5-Sekunden-Zyklen nach "App im Hintergrund". `3` = Default, `off` = aus. |
+| `appstop` | App-Autostop in 5-Sekunden-Zyklen nach "App im Hintergrund". `off` = Default; solange der Server laeuft wird nie gestoppt. |
 
 ```sh
 su -c 'echo off > /data/local/tmp/gpfix/policy'   # Temporär ausschalten
@@ -99,9 +126,9 @@ su -c 'tail -5 /data/local/tmp/gpfix/manager.log' # Log prüfen
 
 ```
 module.prop  id deklaration (padazz89)
-service.sh   Boot-Setup: ADB-Kanal, Watchdog, Whitelist/Bucket-Reset, Asset-Repair, Governor-Start
-gpfix/       start_server.sh (Server-Launcher: renice 19 + cpuset restricted)
-             gp_manager.sh  (Governor v5.4: On-Demand-Start/Stop + App-Autostop + Enforcement)
+service.sh   Boot-Setup: ADB-Kanal (gesund = Prozess+Port), Watchdog, Whitelist/Bucket-Reset, Asset-Repair, Governor-Start
+gpfix/       start_server.sh (Server-Launcher: renice 19 + cpuset restricted + .so-Schutz)
+             gp_manager.sh  (Governor v5.5: Lock-Koenigswahl, On-Demand, Crash-Log, Autostop off)
              repair_assets.sh (stellt Server-Assets aus APK wieder her)
 config/      grace, appstop (Default-Konfiguration)
 ```
